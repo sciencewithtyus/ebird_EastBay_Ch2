@@ -344,7 +344,7 @@ m_gam_effort_linear <- gam(
 )
 
 # --- --- --- --- --- --- --- --- --- --- --- --- --- --- --- --- --- --- --- ---
-# Model 7: Partially smoothed GAM with tensor interaction
+# Model 7: Partially smoothed GAM with tensor interaction *did not use this one*
 # --- --- --- --- --- --- --- --- --- --- --- --- --- --- --- --- --- --- --- ---
 #
 # This model keeps most predictors linear but adds a nonlinear interaction

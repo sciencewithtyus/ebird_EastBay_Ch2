@@ -22,7 +22,7 @@ install.packages("pacman")
 library(pacman)
 
 # now select the packages I want in my workspace
-p_load("tidycensus","tidyverse","dplyr","sf","ggplot2", "terra", "tidyterra", "tibble", "lme4", "raster", "MuMIn", "auk", "here", "exactextractr", "modelsummary", "gtsummary", "MASS", "sjPlot", "blackmarbler", "data.table", "tigris", "glmmTMB", "flextable")
+p_load("tidycensus","tidyverse","dplyr","sf","ggplot2", "terra", "tidyterra", "tibble", "lme4", "raster", "MuMIn", "auk", "here", "exactextractr", "modelsummary", "gtsummary", "MASS", "sjPlot", "blackmarbler", "data.table", "tigris", "glmmTMB", "flextable", "mgcv")
 ```
 
 # eBird/Avonet
@@ -147,7 +147,7 @@ if(!file.exists(f_ebd_filt)){
 # --- --- --- --- --- --- --- --- --- --- --- --- --- --- ---
 
 # First lets make some new output files to reduce the file size and load in the new filtered data
-# Pulling ebird data based on years from 2000 to 2025
+# Pulling ebird data based on years from 2020 to 2025
 ebd_auk <- auk_ebd(f_ebd_filt, file_sampling = f_smp_filt) # pull the filtered files directly
   
   # Example filters: complete checklists + standard protocols
@@ -247,6 +247,10 @@ avonet_trait = read.csv('~/Desktop/Meso_Study/ch2aviancats/ELEData/TraitData/AVO
          Mass, Mass.Source, Habitat, Migration, Habitat.Density, Trophic.Level,
          Trophic.Niche, Primary.Lifestyle, Range.Size) %>% 
   mutate(scientific_name = Species1) # subset the AVONET file for desired traits
+
+# glimpse the full csv file and see what the avonet trait data looks like
+read.csv('~/Desktop/Meso_Study/ch2aviancats/ELEData/TraitData/AVONET1_BirdLife.csv') |> glimpse()
+# there is no indication of temporal categories in the avonet data list
 
 # Step 1: Join AVONET info with the ebird observations
 # How many mismatched species for checklists
@@ -1091,7 +1095,8 @@ rm(ALAN, ALAN_avg, bg_behavior, bg_fix, bg_outline, bg_union, bg_v, bg_v_crs, bg
 #### Loading in the files that Diego gave me with adjusted block group data ####
 # okay we need to load in the files using st_read and see the file structure
 # the file looks great but now we need to load in the full census block group data in case we need to add in more variables
-bg_covs <- st_read("~/Desktop/Meso_Study/ch2aviancats/data/cbg_all_socioeco_ebird_anno.gpkg") <- # final version
+bg_covs <- st_read("~/Desktop/Meso_Study/ch2_ebird_eastbay/data/cbg_all_socioeco_ebird_anno.gpkg") 
+# final version
 
 # take a look at the file structure and see what we can adjust
 str(bg_covs) # this hold everything and is not constrained to urban areas only
@@ -1369,15 +1374,14 @@ p_all <- ggplot() +
   guides(fill = guide_colorbar()) + # <- force legend
   ggtitle("All Observations") +
   theme_minimal() +
-  theme(legend.position = "right", # <- move it here (important)
+  theme(legend.position = "bottom", # <- move it here (important)
         plot.title = element_text(hjust = 0.5),
         axis.title = element_text(size = 12),
         panel.grid = element_blank(),
         plot.margin = margin(5, 5, 5, 5))
 
 # grab the legend from one of the plots
-legend <- cowplot::get_legend(p_all + theme(legend.position = c(0.95, 0.95), 
-                                            legend.justification = c(1, 0)))
+legend <- cowplot::get_legend(p_all)
 # Now we make the map with the urban observations
 
 p_urban <- ggplot() +
@@ -1395,19 +1399,6 @@ p_urban <- ggplot() +
 p_all_clean <- p_all + theme(legend.position = "none")
 p_urban_clean <- p_urban + theme(legend.position = "none")
 
-# Combine the two maps side-by-side but first we stack our main maps
-main_stack = cowplot::plot_grid(p_all_clean, p_urban_clean,
-  ncol = 1,
-  align = "v") # adjust the sizing of the graphs
-
-# take a look here.
-print(main_stack)
-
-right_panel <- cowplot::plot_grid(
-  main_stack,
-  legend,
-  ncol = 1,
-  rel_heights = c(1, 0.1))
 
 # Create California inset map with highlighted counties
 inset_map = ggplot() + 
@@ -1420,25 +1411,39 @@ inset_map = ggplot() +
       size = 10,
       face = "bold",
       hjust = 0.5),
-      plot.background = element_rect(color = "black", fill = "white", linewidth = 0.8))
+      plot.background = element_rect(fill = "white"),
+      plot.margin = margin(5, 5, 5, 5))
 
 print(inset_map)
 
-# Add the inset onto the combined map
-final_plot <- cowplot::plot_grid(
-  inset_map,
-  right_panel,
-  labels = c("A", "B"),
-  ncol = 2,
-  rel_widths = c(0.5, 1),
-  hjust = c(0, -1))  # adjust inset size and spacing here here
+# Combine the three maps side-by-side but first we stack our main maps
+main_stack = cowplot::plot_grid(inset_map, p_all_clean, p_urban,
+  ncol = 3,
+  nrow = 1,
+  align = "hv") # adjust the sizing of the graphs
+
+# take a look here.
+print(main_stack)
+
+# Add the inset onto the combined map, using a 0 to 1 coordinate system
+final_plot <- cowplot::ggdraw() +
+  cowplot::draw_plot(main_stack) +
+  cowplot::draw_plot(legend,
+                     x = 0.50,
+                     y = 0.05,
+                     width = 0.25,
+                     height = 0.20) # that looks much better
 
 # view the inset map combined with the main stack
 print(final_plot)
 
 # Now we need to add in the counties and highlight them and create the inset map for my study area
 ggsave("~/Desktop/Meso_Study/ch2aviancats/R_figures/finalinset.png", 
-          final_plot, width = 11.5, height = 9.5) # this is stored in the bulk file
+          final_plot, width = 10.5, height = 6.5) # this is stored in the bulk file
+
+# Now we need to save the pdf of the map
+ggsave("~/Desktop/Meso_Study/ch2_ebird_eastbay/R_figures/Fig1_Cali_Map.pdf", final_plot,
+       width = 10.5, height = 6.5) # this will go into the paper
    
 ```
 
@@ -1685,14 +1690,16 @@ bg_covs_ua <- st_read("~/Desktop/Meso_Study/ch2_ebird_eastbay/Output/bg_covs_urb
 
 # run a correlation matrix to look at the relationship between vars!! ##
 variables <- bg_covs_ua %>% st_drop_geometry() %>%
-  dplyr::select(4, 8, 18:26) %>%
+  dplyr::select(c("pop_density", "housing_density", "medincome",
+                  "precip", "temp", "elevation", "ndvi",
+                  "imp_surf", "nlcd_landcover", "ALAN", "traffic_volume")) %>%
   mutate(across(everything(), scale)) %>%
   mutate(across(everything(), as.numeric)) # using this for the matrix table
 
 cor.matrix <- cor(variables, use = "complete.obs", method = "pearson")
 
 # make the matrix plot
-corrplot::corrplot(cor.matrix, method = "square", 
+corrplot::corrplot(cor.matrix, method = "color", 
                    type = "full",
                    addCoef.col = "black",
                    addCoefasPercent = FALSE,
@@ -1701,6 +1708,13 @@ corrplot::corrplot(cor.matrix, method = "square",
                    p.mat = NULL,
                    tl.col = "black",
                    tl.srt = 45) # this looks fine will improve later
+
+dev.copy(
+  pdf,
+  file = "~/Desktop/Meso_Study/ch2_ebird_eastbay/R_figures/corplot1.pdf", width = 7,
+  height = 5)
+
+ # dev.off()
 
 # final variables: ALAN, traffic_volume, housing density, income, and temperature
 
@@ -1869,10 +1883,17 @@ resident_gam_effort_smooth <- gam(
   method = "REML"
   ) # REML helps with overfitting
 
-# now we try to make a table to display the model result outputs
-tab_model(resident_model, resident_model2, resident_model3, resident_model4,
-          show.ci = FALSE, show.p = TRUE, show.aic = TRUE, show.est = TRUE,
-          dv.labels = c("log area offset model", "log checklist km2 offset model", "area offset + log checklist km2 as predictor var", "GEOID random effect + checklists offset"))
+# final resident gam effort smooth model with just ndvi and ALAN
+resident_ndvi_alan_gam <- gam(
+  cbg_resident_richness ~
+    ndvi * ALAN +
+    s(log_checklist_km2, bs = 'ts') +
+    s(tract_code, bs = "re"),
+  data = tmp_model_dat,
+  family = nb(link = "log"),
+  method = "REML")
+
+summary(resident_ndvi_alan_gam)
 
 # --- --- --- --- --- --- --- --- --- --- --- --- --- --- --- --- #
  # looking at migratory species in response to urban/enviro variable
@@ -1913,9 +1934,17 @@ migrant_gam_effort_smooth <- gam(
   method = "REML" 
   ) # REML helps with overfitting
 
-# now we can try to make a table containing this information
-tab_model(migratory_model1, migratory_model2, migratory_model3, migratory_model4, show.ci = FALSE, show.p = TRUE, show.aic = TRUE,
-dv.labels = c("log area offset model", "log checklist km2 offset model", "area offset + log checklist km2 as predictor var", "GEOID random effect + checklists offset"))
+# final resident gam effort smooth model with just ndvi and ALAN
+migrant_ndvi_alan_gam <- gam(
+  cbg_migrant_richness ~
+    ndvi * ALAN +
+    s(log_checklist_km2, bs = 'ts') +
+    s(tract_code, bs = "re"),
+  data = tmp_model_dat,
+  family = nb(link = "log"),
+  method = "REML")
+
+summary(migrant_ndvi_alan_gam)
 
 ## Analyzing the luxury effect and survey checklist dynamic ##
 # Response: The number of survey checklists performed
@@ -1997,34 +2026,25 @@ radar_gam_effort_smooth <- gam(
   method = "REML" # REML helps with over fitting
 )
 
-### Making a table for the best selected model outputs ###
-best_model_list <- list("Resident Model" = resident_gam_effort_smooth,
-    "Migrant Model" = migrant_gam_effort_smooth,
-    "Checklist Model" = checklist_gam_effort_smooth,
-    "Radar Model" = radar_gam_effort_smooth
-   )
- 
-# Export this directly to the csv format
-# modelsummary(best_model_list, output = "~/Desktop/Meso_Study/ch2_ebird_eastbay/R_tables/best_model_table.csv")
- 
- # now we try to create a succinct table using model summary
- bestmodeltable <- modelsummary::modelsummary(best_model_list,
-                            fmt = 2,
-                            estimate = "{estimate} [{conf.low}, {conf.high}]",
-                            statistic = c("s.e. = {std.error}",
-                                          "z = {statistic}",
-                                          "p = {p.value}"),
-                            metrics = c("AIC", "RMSE"),
-                            coef_omit = "Intercept",
-                            stars = FALSE,
-                            output = "tinytable") # check the visual
+# make sure to visualize the model output from the best model
+summary(radar_gam_effort_smooth)
+tab_model(radar_gam_effort_smooth)
+sjPlot::plot_model(radar_gam_effort_smooth, type = "pred", colors = "royalblue")
 
- # double check the table and make sure it looks fine
- bestmodeltable # looks good to me
- 
- # save the tinytable file dataset into my github page, this works
- tinytable::save_tt(bestmodeltable, 
-output = "~/Desktop/Meso_Study/ch2_ebird_eastbay/R_tables/bestmodeltable.png", overwrite = TRUE)
+# final radar gam effort smooth model with just ndvi and ALAN
+radar_ndvi_alan_gam <- gam(
+  spring_migration ~
+    ndvi * ALAN +
+    s(log_areakm2, bs = 'ts') +
+    s(tract_code, bs = "re"),
+  data = tmp_model_dat,
+  family = Gamma(link = "log"),
+  method = "REML")
+
+# make sure to visualize the model output for the ndvi and alan format
+summary(radar_ndvi_alan_gam)
+tab_model(radar_ndvi_alan_gam)
+sjPlot::plot_model(radar_ndvi_alan_gam, type = "pred", colors = "royalblue4")
 
 ```
 
@@ -2035,14 +2055,16 @@ output = "~/Desktop/Meso_Study/ch2_ebird_eastbay/R_tables/bestmodeltable.png", o
 
 # 1. Put your models in a named list and organize vars along with colors
 model_list <- list(
-  "Resident Diversity" = resident_model,
-  "Migrant Diversity" = migratory_model,
-  "eBird Checklists" = checklist_model,
-  "Radar Stopover" = radar_stopover_model)
+  "Resident Diversity" = resident_ndvi_alan_gam,
+  "Migrant Diversity" = migrant_ndvi_alan_gam,
+  "Radar Data" = radar_ndvi_alan_gam)
 
-predictors <- c("housing_density", "traffic_volume", "ALAN", "medincome", "precip", "temp")
+predictors <- c("ndvi", "ALAN", "log_checklist_km2", "log_areakm2", "tract_code")
 
-quad_colors <- c("red3", "royalblue", "forestgreen", "purple3")
+quad_colors <- c("red3", "royalblue4", "forestgreen", "purple3")
+
+# make the output folder for this figures
+output_folder <- "~/Desktop/Meso_Study/ch2_ebird_eastbay/R_figures"
 
 # 2. Outer loop: Iterate through each predictor variable
   for(var in predictors) {
@@ -2077,10 +2099,10 @@ combined_plot <- cowplot::plot_grid(plotlist = plot_list, ncol = 2) # 2x2 grid i
 # 4. Save each grid as its own file
 ggplot2::ggsave(filename = file.path(output_folder, paste0("Supplemental_Grid_", var, ".jpg")),
           plot = combined_plot,
-          width = 15,
+          width = 12,
           height = 10,
           dpi = 500)
-  } # we will pdfs of these in the future for the publication/supplemental files
+  } # we will make pdfs of these in the future for the publication/supplemental files
 
 print(combined_plot) # quick preview of the plot output
 
@@ -2088,52 +2110,542 @@ print(combined_plot) # quick preview of the plot output
  ## Model Output Table ##
  # now we create a table pulling the model information from these model results to see how they compare to each other #
 # first we list the models with their respective names
- model_list <- list(
-   "Resident Diversity" = resident_model,
-   "Migrant Diversity" = migratory_model,
-   "eBird Checklists" = checklist_model,
-   "Radar Stopover" = radar_stopover_model)
+ ### Making a table for the best selected model outputs ###
+best_model_list <- list("Resident Model" = resident_ndvi_alan_gam,
+    "Migrant Model" = migrant_ndvi_alan_gam,
+    "Radar Model" = radar_ndvi_alan_gam
+   )
  
- # now we try to create a succint table using model summary
- ch2modeltable <- modelsummary::modelsummary(model_list,
+# Export this directly to the csv format
+# modelsummary(best_model_list, output = "~/Desktop/Meso_Study/ch2_ebird_eastbay/R_tables/best_model_table.csv")
+ 
+ # now we try to create a succinct table using model summary
+ bestmodeltable <- modelsummary::modelsummary(best_model_list,
                             fmt = 2,
                             estimate = "{estimate} [{conf.low}, {conf.high}]",
                             statistic = c("s.e. = {std.error}",
-                                          "z = {statistic}",
                                           "p = {p.value}"),
-                            metrics = c("AIC","F","RMSE"),
+                            metrics = c("AIC", "RMSE"),
                             coef_omit = "Intercept",
                             stars = FALSE,
-                            output = "tinytable")
- # looks good! Now save this.
- 
+                            output = "tinytable") # check the visual
+
  # double check the table and make sure it looks fine
- ch2modeltable
+ bestmodeltable # looks good to me, updated 06/10/26
  
- # save the tinytable file dataset into my github page
- tinytable::save_tt(ch2modeltable, 
-output = "~/Desktop/Meso_Study/ch2_ebird_eastbay/R_tables/ch2modeltable.png", overwrite = TRUE)
+ # save the tinytable file dataset into my github page, this works
+ tinytable::save_tt(bestmodeltable, 
+output = "~/Desktop/Meso_Study/ch2_ebird_eastbay/R_tables/bestmodeltable.png", overwrite = TRUE)
  
- # visualize this really quick
-gt::gt_preview(ch2modeltable, top_n = 10)
- 
-gt::gtsave(ch2modeltable, "~/Desktop/Meso_Study/ch2_ebird_eastbay/R_tables/ch2modeltable.png", expand = 10) # this looks great!
- 
+## MODEL COEFFICIENTS TABLE/FIGURE FOR THE PAPER ##
  # make model plot for the coefficients, remove the intercepts
 # first adjust the names of the variables
-cm <- c('housing_density' = 'Housing density',
-        'traffic_volume' = 'Traffic volume',
-        'ALAN' = 'ALAN',
-        'medincome' = "Median income",
-        'precip' = 'Rainfall',
-        "temp" = "Temperature")
+cm <- c('ALAN' = 'Light Pollution (ALAN)',
+        'ndvi' = 'Vegetation Greenness (NDVI)',
+        'ndvi:ALAN' = 'Vegetation x Light Pollution',
+        's(tract_code)' = 'Tract Code',
+        's(log_checklist_km2)' = 'Log Checklist Km2',
+        's(log_areakm2)' = 'Log Area Km2')
 
 # now we make the plot for the 95% coefficient plots, looks great!
 ch2coefplot <- modelsummary::modelplot(model_list, coef_map = cm, coef_omit = 'Interc') + 
-  theme(axis.title = element_text(size = 14),
-        axis.text = element_text(size = 12))
-print(ch2coefplot) # check the output of the plot
+# Reference line at zero to give clarity for the reader
+  geom_vline(xintercept = 0,
+              color = "black",
+             linewidth = 0.5, alpha = 0.5) + # establish beta symbol as one of the labels
+  labs(x = expression(beta ~ "Coefficients"),
+       y = "Covariate") +
+  scale_colour_manual(values = c("#E69F00", "#0072B2", "#009E93")) +
+  # Clean publication style theme for the paper
+  theme_classic(
+    base_family = "Arial",
+    base_size = 14
+  ) +
+  theme(
+    text = element_text(
+      family = "Arial",
+      color = "black"),
+    
+    # Axis titles
+    axis.title = element_text(
+      size = 16,
+      face = "plain"
+    ),
+    # Axis tick labels
+    axis.text = element_text(
+      size = 14,
+      color = "black"
+    ),
+    # Remove the background of the major gridlines
+    panel.grid.major = element_blank(),
+    panel.grid.minor = element_blank(),
+    
+    # Outline around plotting area
+    panel.border = element_rect(
+      color = "black",
+      fill = NA,
+      linewidth = 0.6
+    ),
 
-ggsave("~/Desktop/Meso_Study/ch2_ebird_eastbay/R_figures/ch2coefplot.png", ch2coefplot, width = 8, height = 8) # this looks good for the time being
+    # Remove default axis lines (panel border provides outline)
+    axis.line = element_blank(),
+
+    # Increase legend text
+    legend.text = element_text(
+      size = 14
+    ),
+
+    legend.title = element_text(
+      size = 14
+    ),
+
+    # Legend positioning
+    legend.position = "right",
+
+    # White background
+    panel.background = element_rect(
+      fill = "white",
+      color = NA
+    ),
+
+    plot.background = element_rect(
+      fill = "white",
+      color = NA
+    )
+  )
+
+# Display figure, great this rand and worked 11/13/2026
+ch2coefplot
+
+ggsave("~/Desktop/Meso_Study/ch2_ebird_eastbay/R_figures/ch2coefplot_ndvixalan.png", ch2coefplot, width = 9, height = 7, 
+units = "in", bg = "white", dpi = 700) # this looks good for the time being
+# updated 11/12/2026
+
+# now we need to make the pdf version of this plot as well for the paper
+ggsave("~/Desktop/Meso_Study/ch2_ebird_eastbay/R_figures/Fig3_Coef_plot.pdf", ch2coefplot, width = 9, height = 7, dpi = 700) # this will go into the paper
+
+#### Making NDVI/ALAN Mixed Trendline plots as Fig 5 for the paper ####
+
+# Resident diversity with linear graph and confidence intervals
+resident_ALAN <- ggplot(tmp_model_dat, aes(x = ALAN, y = as.numeric(cbg_resident_richness))) +
+geom_point(color = "black", size = 0.7) +
+geom_smooth(method = "gam", formula = y ~ s(x), color = "red4", fill = "#b29ad6", se = TRUE, span = 0.3) +
+labs(x = "Light Pollution", y = "Resident Bird Diversity") +
+theme_minimal()
+
+# Migrant diversity with linear trend in graph data with confidence intervals
+migrant_ALAN <- ggplot(tmp_model_dat, aes(x = ALAN, y = as.numeric(cbg_migrant_richness))) +
+geom_point(color = "black", size = 0.7) +
+geom_smooth(method = "gam", formula = y ~ s(x), color = "red4", fill = "#b29ad6", se = TRUE, span = 0.3) +
+labs(x = "Light Pollution", y = "Migrant Bird Diversity") +
+theme_minimal()
+
+# now we need to visualize the trend behavior with how birds respond to NDVI  when it comes to species diversity
+resident_ndvi <- ggplot(tmp_model_dat, aes(x = ndvi, y = as.numeric(cbg_resident_richness))) +
+geom_point(color = "black", size = 0.7) +
+geom_smooth(method = "gam", formula = y ~ s(x), color = "red4", fill = "#87bf4e", se = TRUE, span = 0.3) +
+labs(x = "Vegetation Cover", y = "Resident Bird Diversity") +
+theme_minimal()
+
+migrant_ndvi <- ggplot(tmp_model_dat, aes(x = ndvi, y = as.numeric(cbg_migrant_richness))) +
+geom_point(color = "black", size = 0.7) +
+geom_smooth(method = "gam", formula = y ~ s(x), color = "red4", fill = "#87bf4e", se = TRUE, span = 0.3) +
+labs(x = "Vegetation Cover", y = "Migrant Bird Diversity") +
+theme_minimal()
+
+# Great, the graphs looks good now we need to see if we can pair them together for the final plot table
+resident_migrant_plot <- cowplot::plot_grid(resident_ALAN, migrant_ALAN, resident_ndvi, migrant_ndvi, labels = c("A)", "B)", "C)", "D)"), nrow = 2, ncol = 2, align = "hv")
+
+# Now we need to save the plot and embed it into the paper and then tag my colleagues to see if they have input
+ggsave("~/Desktop/Meso_Study/ch2_ebird_eastbay/R_figures/Fig4_migrant_resident_plot.jpg", resident_migrant_plot, width = 7, height = 6, dpi = 600)
+# this looks great but I might need to make adjustments to it later, completed 10/31/2026 form
+
+### --- --- --- --- MAKING MGCV PLOTS --- --- --- --- --- ###
+
+## Visualizing the interactive effects of the variables using mgcv! ##
+# make sure to load in the mgcv package
+
+# first lets look at the model interactions for resident diversity
+# lets try the basic plot function
+mgcv::plot.gam(resident_ndvi_alan_gam) # shows us the contour lines
+
+# Now we can look at the 3D persp using scheme 1
+mgcv::plot.gam(resident_ndvi_alan_gam, scheme = 1)
+
+# Using heat contour map to visualize the model now using scheme 2
+mgcv::plot.gam(resident_ndvi_alan_gam, scheme = 2)
+
+# Try to custom visualize the model plots and get 3D perspective
+vis.gam(resident_ndvi_alan_gam, view = c("ndvi", "ALAN"), plot.type = "persp", theta = 200, se = 2)
+
+# these looks great! Let's make a plot that combines all three of these
+
+# Try to custom visualize contour heat map now
+vis.gam(resident_ndvi_alan_gam, view = c("ndvi", "ALAN"), plot.type = "contour", contour.col = "royalblue4", nlevels = 15) # red = smaller preds / yellow = larger preds
+
+# make the same plots for migrant diversity
+vis.gam(migrant_ndvi_alan_gam, view = c("ndvi", "ALAN"), plot.type = "contour", contour.col = "purple4", nlevels = 15) # red = smaller preds / yellow = larger preds
+# interesting the interactive effect show that ALAN does attract birds but as ndvi increases it becomes less likely to predict
+
+# now we look at the interactive effect of radar data
+vis.gam(radar_ndvi_alan_gam, view = c("ndvi", "ALAN"), plot.type = "contour", contour.col = "black", nlevels = 15) # red = smaller preds / yellow = larger preds
+
+# Lets plot and make contour surfaces with our models #
+library(mgcv)
+library(ggplot2)
+library(dplyr)
+library(patchwork)
+
+# Function to extract smooth surface predictions
+make_surface <- function(model,
+                         xvar = "ndvi",
+                         yvar = "ALAN",
+                         n = 100){
+
+  dat <- model$model
+
+  grid <- expand.grid(
+    ndvi = seq(min(dat[[xvar]], na.rm = TRUE),
+               max(dat[[xvar]], na.rm = TRUE),
+               length.out = n),
+
+    ALAN = seq(min(dat[[yvar]], na.rm = TRUE),
+               max(dat[[yvar]], na.rm = TRUE),
+               length.out = n)
+  )
+
+  for(v in names(dat)){
+
+    if(v %in% c(names(dat)[1], xvar, yvar))
+      next
+
+    if(is.numeric(dat[[v]])){
+      grid[[v]] <- mean(dat[[v]], na.rm = TRUE)
+    }
+
+    if(is.factor(dat[[v]])){
+      grid[[v]] <- levels(dat[[v]])[1]
+    }
+
+    if(is.character(dat[[v]])){
+      grid[[v]] <- unique(dat[[v]])[1]
+    }
+  }
+
+  grid$fit <- predict(
+    model,
+    newdata = grid,
+    type = "response"
+  )
+
+  grid
+}
+
+# Create the surfaces here
+resident_surface <- make_surface(resident_ndvi_alan_gam)
+migrant_surface  <- make_surface(migrant_ndvi_alan_gam)
+radar_surface    <- make_surface(radar_ndvi_alan_gam)
+
+# scale the data so we get a single prediction legend
+resident_surface$fit_z <- scale(resident_surface$fit)
+migrant_surface$fit_z  <- scale(migrant_surface$fit)
+radar_surface$fit_z    <- scale(radar_surface$fit)
+
+# Build a plotting function
+surface_plot <- function(dat, title){
+
+  ggplot(dat,
+         aes(x = ndvi,
+             y = ALAN,
+             z = fit_z)) +
+
+    geom_contour_filled(bins = 15) +
+
+    geom_contour(color = "black",
+                 linewidth = 0.3,
+                 bins = 15) +
+    
+
+    labs(
+      title = title,
+      x = "NDVI",
+      y = "ALAN",
+      fill = "Prediction"
+    ) +
+
+    theme_bw() +
+
+    theme(
+      plot.title = element_text(hjust = 0.5)
+    )
+}
+
+# now we make the plots
+p1 <- surface_plot(resident_surface,
+                   "Resident Species Richness")
+
+p2 <- surface_plot(migrant_surface,
+                   "Migrant Species Richness")
+
+p3 <- surface_plot(radar_surface,
+                   "Radar Biomass Data")
+
+# combine the plots here, grab a central legend for the paper
+combined_gam_plot <-
+  ggarrange(p1, p2, p3,
+          ncol = 3, nrow = 1,
+          common.legend = TRUE,
+          legend = "right")
+
+
+combined_gam_plot # visualize the final version here
+
+# Now we can save the figure
+ggsave(
+  "~/Desktop/Meso_Study/ch2_ebird_eastbay/R_figures/Fig_GAM_Interaction_Surfaces.jpg",
+  combined_gam_plot,
+  width = 11,
+  height = 7,
+  dpi = 600)
+
+# make sure there is a pdf version of the paper as well
+ggsave("~/Desktop/Meso_Study/ch2_ebird_eastbay/R_figures/Fig4_GAM_Contour_Plot.pdf", combined_gam_plot, width = 11, height = 7, dpi = 600)
 
 ```
+# Bivar Map
+```{r echo = FALSE}
+# Lets try to make a bivariate plot to visualize the data along a grid
+# We already have the information we need we just need load it in correctly
+
+# Make sure to load in the information that we need
+install.packages("biscale")
+library(biscale)
+library(sf)
+library(ggplot2)
+library(cowplot)
+
+# lets load in some places to the map to identify some places in the bay area
+ca_places <- st_read("~/Desktop/Meso_Study/eb_shapefiles/ca_places/CA_Places.shp")
+
+# make sure the crs for the shapefile matches that of our main sf
+ca_places <- st_transform(ca_places, crs = st_crs(eastbay_bivar))
+
+# take a glimpse at the shapefile and make sure it looks okay
+glimpse(ca_places) # looks fine but we need to filter the cities of interest
+
+bay_cities <- c("Berkeley", "Richmond", "Oakland", "Hayward") # cool we give the name identifier here
+
+ca_places <- ca_places %>% 
+  filter(NAME %in% bay_cities) %>% glimpse() # great, this works
+
+# now we need to take the geometries of the cities centroid and create a small text box over the area
+city_points <- st_centroid(ca_places)
+
+center_points <- cbind(
+  st_drop_geometry(city_points),
+  st_coordinates(city_points)
+) # this should now give me the points on the map which I can write in text
+
+# First lets copy the map theme from Timo Grossenbacher's blog
+theme_map <- function(...) {
+  theme_minimal(base_family = "serif") +
+  theme(
+    text = element_text(color = "#22211d"),
+    # remove all axes
+    axis.line = element_blank(),
+    axis.text.x = element_blank(),
+    axis.text.y = element_blank(),
+    axis.ticks = element_blank(),
+    # add a subtle grid
+    panel.grid.major = element_line(color = "#dbdbd9", linewidth = 0.2),
+    panel.grid.minor = element_blank(),
+    # background colors
+    plot.background = element_rect(fill = "#f5f5f2",
+                                   color = NA),
+    panel.background = element_rect(fill = "#f5f5f2",
+                                    color = NA),
+    legend.background = element_rect(fill = "#f5f5f2",
+                                     color = NA),
+    # borders and margins
+    plot.margin = unit(c(.5, .5, .2, .5), "cm"),
+    panel.border = element_blank(),
+    panel.spacing = unit(c(-.1, 0.2, .2, 0.2), "cm"),
+    # titles
+    legend.title = element_text(size = 11),
+    legend.text = element_text(size = 9, hjust = 0,
+                               color = "#4e4d47"),
+    plot.title = element_text(size = 15, hjust = 0.5,
+                              color = "#4e4d47"),
+    plot.subtitle = element_text(size = 10, hjust = 0.5,
+                                 color = "#4e4d47",
+                                 margin = margin(b = -0.1,
+                                                 t = -0.1,
+                                                 l = 2,
+                                                 unit = "cm"),
+                                 debug = F),
+    # captions
+    plot.caption = element_text(size = 7,
+                                hjust = .5,
+                                margin = margin(t = 0.2,
+                                                b = 0,
+                                                unit = "cm"),
+                                color = "#939184"),
+    ...
+  )
+}
+
+# Draw the annotations for the map
+annotations <- tibble(
+  label = c(
+    "Grey areas mean\nlow ALAN and\nlow NDVI",
+    "Blue areas mean\nhigh NDVI and\nlow ALAN",
+    "Green areas mean\nhigh ALAN and\nhigh NDVI",
+    "Orange areas mean\nlow NDVI and\nhigh ALAN"
+  ),
+  arrow_from = c(
+    "380238,-122069", # grey
+    "377547,-121876", # blue
+    "377054,-121891", # green
+    "376739,-122144" # orange
+  ),
+  arrow_to = c(
+    "388780,-121873", # grey
+    "377869,-121705", # blue
+    "376096,-121783", # green
+    "376497,-122238" # orange
+  ),
+  curvature = c(
+    0.2, # grey
+    0.1, # blue
+    -0.1, # violet
+    -0.2 # red
+  ),
+  nudge = c(
+    "-3000,0", # grey
+    "3000,5000", # blue
+    "0,-5000", # green
+    "3000,0" # orange
+  ),
+  just = c(
+    "1,0", # grey
+    "0,1", # blue
+    "0.5,1", # green
+    "0,1" # orange
+  )
+) %>%
+  separate(arrow_from, into = c("x", "y")) %>%
+  separate(arrow_to, into = c("xend", "yend")) %>%
+  separate(nudge, into = c("nudge_x", "nudge_y"), sep = "\\,") %>%
+  separate(just, into = c("hjust", "vjust"), sep = "\\,")
+
+
+# Grab a clean version of the data before plotting and graphing
+bivar_data <- bg_covs_ua %>% 
+  dplyr::select(GEOID, ndvi, ALAN) %>%
+  filter(
+    if_all(c(ndvi, ALAN), ~is.finite(.)
+  )) %>% glimpse() # this gives me about 1792 rows of data, looks fine
+
+# Now we should grab the mean quantiles for the data we have
+eastbay_bivar <- bi_class(
+  bivar_data,
+  x = ndvi,
+  y = ALAN,
+  style = "quantile",
+  dim = 3
+)
+
+# Now we need to grab the points of interest on the map to annotate
+label_points <- st_centroid(
+  eastbay_bivar %>% 
+    filter(GEOID %in% c("060133451111",
+                        "060014503002",
+                        "060014364042",
+                        "060014285002"))
+)
+
+coords <- cbind(
+  st_drop_geometry(label_points),
+  st_coordinates(label_points)
+)
+
+# specify where you want the labels to appear
+coords <- coords %>%
+  mutate(
+    label = c(
+      "Green areas mean\nhigh NDVI and\nhigh ALAN",
+      "Orange areas mean\nlow NDVI and\nhigh ALAN",
+      "Blue areas mean\nhigh NDVI and\nlow ALAN",
+      "Gray areas mean\nlow ALAN and\nlow NDVI"
+    ))
+
+# lets try using actual arrows in this situation
+arrows_df <- data.frame(
+  y = c(38.0238, 37.7547, 37.720, 37.710),
+  x = c(-122.069, -121.890, -121.891, -122.144),
+  yend = c(38.070, 37.830, 37.590, 37.6497),
+  xend = c(-121.873, -121.795, -121.783, -122.285),
+  label = c("Gray areas mean\nlow ALAN and\nlow NDVI",
+            "Blue areas mean\nhigh NDVI and\nlow ALAN",
+            "Green areas mean\nhigh NDVI and\nhigh ALAN",
+            "Orange areas mean\nlow NDVI and\nhigh ALAN")
+)
+
+# Now we have to map the bivariate plot to see how it is before adding the final touches
+bivar <- ggplot() +
+  geom_sf(data = eastbay_bivar,
+          aes(fill = bi_class),
+          color = NA) +
+  bi_scale_fill(pal = "BlueGold",
+                dim = 3) +
+   geom_curve(
+    data = arrows_df,
+    aes(x = xend, y = yend,
+        xend = x, yend = y),
+    arrow = arrow(length = unit(0.005, "npc")),
+    curvature = 0.3,
+    color = "black",
+    lineend = "round"
+  ) +
+  geom_label(
+    data = arrows_df,
+    aes(x = xend, y = yend, label = label)
+  ) +
+  geom_label(
+    data = center_points,
+    aes(x = X, y = Y, label = NAME)
+  ) +
+  labs(x = NULL,
+       y = NULL) +
+  guides(fill = "none") +
+  theme_map()
+
+# Create the legend for the plot, will probably adjust this again later
+bivar_legend <- bi_legend(
+  pal = "BlueGold",
+  dim = 3,
+  xlab = "Higher NDVI",
+  ylab = "Higher ALAN",
+  size = 5
+) + theme_map()
+
+# now we combine the map and the legend to make sure it's correct, cowplot is need to run specific functions
+final_bivar_map <- cowplot::ggdraw() +
+  cowplot::draw_plot(bivar) +
+  cowplot::draw_plot(bivar_legend,
+            x = 0.23,
+            y = 0.04,
+            width = 0.2,
+            height = 0.2)
+
+# Now we should be able to visualize the map plot and make adjustments
+final_bivar_map # this looks incredible, great job! :)
+
+# lets save this plot and show it to Diego for him to review
+ggsave("~/Desktop/Meso_Study/ch2_ebird_eastbay/R_figures/Fig5_bivariate_map.png", plot = final_bivar_map, height = 10, width = 11, dpi = 600) #png/jpeg
+
+# now duplicate this and make a pdf file of this same image so it can be uploaded to the submission portal
+ggsave("~/Desktop/Meso_Study/ch2_ebird_eastbay/R_figures/Fig5_bivariate_map.pdf", plot = final_bivar_map, height = 10, width = 11, dpi = 600)
+
+```
+
